@@ -4,24 +4,25 @@ services:
     build: .
     image: k8-drache:latest
     container_name: drache-isolation
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    command: ["k8s-play"]
     environment:
-      - DISPLAY=${DISPLAY:-:0}
-      - XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}
-      - PULSE_SERVER=unix:${XDG_RUNTIME_DIR}/pulse/native
-      - XAUTHORITY=/tmp/.Xauthority
-      - GAME_EXE=DracheIsolationRemastered.exe
+      - GAME_EXE=DracheIsolationRemastered-Win64-Shipping.exe
+      - WINEPREFIX=/wineprefix
+      - WINEARCH=win64
+      - WINE_BIN=wine64
+      - WINEDLLOVERRIDES=dxgi=b;d3d11=b;d3d10=b;d3d9=b
+      - LIBGL_ALWAYS_SOFTWARE=1
+    ports:
+      - "${NOVNC_PORT:-6080}:6080"
+      - "${VNC_PORT:-5900}:5900"
     volumes:
-      # Extract the itch.io download here before playing.
       - ${GAME_DIR:-./game}:/game:ro
       - drache-wineprefix:/wineprefix
-      - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ${XAUTHORITY:-${HOME}/.Xauthority}:/tmp/.Xauthority:ro
-      - ${XDG_RUNTIME_DIR}:${XDG_RUNTIME_DIR}
     security_opt:
       - seccomp:unconfined
     stdin_open: true
     tty: true
+    restart: unless-stopped
 
 volumes:
   drache-wineprefix:

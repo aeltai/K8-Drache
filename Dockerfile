@@ -3,13 +3,17 @@ FROM --platform=linux/amd64 debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 ENV WINEPREFIX=/wineprefix
 ENV WINEARCH=win64
-ENV WINEDLLOVERRIDES="d3d11,d3d10core,d3d9,dxgi=n"
+ENV PATH="/usr/lib/wine:${PATH}"
+ENV WINE_BIN=wine64
+ENV WINEDLLOVERRIDES="dxgi=b;d3d11=b;d3d10=b;d3d9=b"
+ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV DISPLAY=:0
 
 RUN dpkg --add-architecture i386 \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        wine \
+        wine64 \
+        wine32:i386 \
         xvfb \
         x11-xserver-utils \
         mesa-vulkan-drivers \
@@ -32,7 +36,9 @@ RUN dpkg --add-architecture i386 \
     && chmod +x /usr/local/bin/winetricks \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /wineprefix /game
+RUN mkdir -p /wineprefix /game \
+    && echo 'ALL ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/docker \
+    && chmod 440 /etc/sudoers.d/docker
 
 COPY scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/install-deps.sh /usr/local/bin/install-deps.sh

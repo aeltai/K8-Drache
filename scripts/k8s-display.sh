@@ -9,6 +9,8 @@ NOVNC_PORT="${NOVNC_PORT:-6080}"
 export DISPLAY="${XVFB_DISPLAY}"
 
 echo "==> Starting virtual display ${XVFB_DISPLAY}"
+rm -f "/tmp/.X${DISPLAY_NUM}-lock" "/tmp/.X11-unix/X${DISPLAY_NUM}" 2>/dev/null || true
+pkill -f "Xvfb ${XVFB_DISPLAY}" 2>/dev/null || true
 Xvfb "${XVFB_DISPLAY}" -screen 0 1280x720x24 &
 XVFB_PID=$!
 

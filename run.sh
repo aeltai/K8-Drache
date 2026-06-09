@@ -13,7 +13,8 @@ Drache Isolation Remastered — Linux container launcher
 Usage:
   ./run.sh build          Build the Wine container image
   ./run.sh setup          Initialize Wine prefix + install dependencies
-  ./run.sh play           Launch the game
+  ./run.sh play           Launch the game (opens noVNC at http://127.0.0.1:6080/vnc.html)
+  ./run.sh up             Start via docker compose in the background
   ./run.sh shell          Open a shell inside the container
 
 Before first play:
@@ -33,9 +34,9 @@ require_linux_host() {
 }
 
 require_game_files() {
-    if [[ ! -f "${GAME_DIR}/DracheIsolationRemastered.exe" ]]; then
+    if ! find "${GAME_DIR}" -iname "DracheIsolationRemastered-Win64-Shipping.exe" -print -quit 2>/dev/null | grep -q .; then
         echo "ERROR: Missing game executable."
-        echo "Expected: ${GAME_DIR}/DracheIsolationRemastered.exe"
+        echo "Expected: DracheIsolationRemastered-Win64-Shipping.exe under ${GAME_DIR}/"
         echo
         echo "Download from:"
         echo "  https://zyrox1510.itch.io/drache-isolation-remastered"
@@ -86,16 +87,16 @@ case "${cmd}" in
         compose build
         ;;
     setup)
-        require_linux_host
-        require_game_files
-        allow_x11
         compose run --rm drache setup
         ;;
-    play)
-        require_linux_host
+    play|up)
         require_game_files
-        allow_x11
-        compose run --rm drache play "$@"
+        if [[ "${cmd}" == "up" ]]; then
+            compose up --build -d
+            echo "==> noVNC: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html"
+        else
+            compose up --build
+        fi
         ;;
     shell)
         require_linux_host

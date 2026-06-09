@@ -27,7 +27,7 @@ securityContext:
   readOnlyRootFilesystem: false
 
 game:
-  executable: DracheIsolationRemastered.exe
+  executable: DracheIsolationRemastered-Win64-Shipping.exe
 
 command:
   # Use k8s-play for browser access via noVNC. Use play only with a local display setup.

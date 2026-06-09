@@ -4,13 +4,10 @@ set -euo pipefail
 # Core DirectX / runtime components commonly required by indie Windows games.
 export WINEDLLOVERRIDES="winemenubuilder.exe=d"
 
-winetricks -q \
-    dxvk \
-    vcrun2019 \
-    dotnet48 \
-    d3dcompiler_47 \
-    xact \
-    xinput1_3 \
-    corefonts
+export WINE="wine64"
+
+# Use wined3d (builtin) in containers without Vulkan/GPU. Skip VC++ installer (crashes under Wine).
+winetricks -q d3dcompiler_47 || true
+winetricks -q corefonts || true
 
 wineserver -w

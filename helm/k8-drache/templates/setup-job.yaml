@@ -1,0 +1,55 @@
+{{- if .Values.setupJob.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "k8-drache.fullname" . }}-setup
+  labels:
+    {{- include "k8-drache.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.setupJob.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.setupJob.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "k8-drache.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: setup
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "k8-drache.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: setup
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /usr/local/bin/entrypoint.sh
+          args:
+            - setup
+          envFrom:
+            - configMapRef:
+                name: {{ include "k8-drache.fullname" . }}
+          resources:
+            {{- toYaml .Values.setupJob.resources | nindent 12 }}
+          volumeMounts:
+            - name: game
+              mountPath: /game
+              readOnly: true
+            - name: wineprefix
+              mountPath: /wineprefix
+      volumes:
+        - name: game
+          persistentVolumeClaim:
+            claimName: {{ include "k8-drache.gameClaimName" . }}
+        - name: wineprefix
+          persistentVolumeClaim:
+            claimName: {{ include "k8-drache.wineprefixClaimName" . }}
+{{- end }}

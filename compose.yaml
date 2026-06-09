@@ -1,0 +1,27 @@
+services:
+  drache:
+    platform: linux/amd64
+    build: .
+    image: k8-drache:latest
+    container_name: drache-isolation
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}
+      - PULSE_SERVER=unix:${XDG_RUNTIME_DIR}/pulse/native
+      - XAUTHORITY=/tmp/.Xauthority
+      - GAME_EXE=DracheIsolationRemastered.exe
+    volumes:
+      # Extract the itch.io download here before playing.
+      - ${GAME_DIR:-./game}:/game:ro
+      - drache-wineprefix:/wineprefix
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTHORITY:-${HOME}/.Xauthority}:/tmp/.Xauthority:ro
+      - ${XDG_RUNTIME_DIR}:${XDG_RUNTIME_DIR}
+    security_opt:
+      - seccomp:unconfined
+    stdin_open: true
+    tty: true
+
+volumes:
+  drache-wineprefix:

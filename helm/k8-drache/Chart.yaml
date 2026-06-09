@@ -1,0 +1,17 @@
+apiVersion: v2
+name: k8-drache
+description: Run Drache Isolation Remastered on Kubernetes with Wine, PVCs, and browser-based noVNC access
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - drache
+  - wine
+  - gaming
+  - novnc
+home: https://github.com/aeltai/K8-Drache
+sources:
+  - https://github.com/aeltai/K8-Drache
+maintainers:
+  - name: aeltai
+    url: https://github.com/aeltai

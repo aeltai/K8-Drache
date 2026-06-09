@@ -1,0 +1,43 @@
+{{- if and .Values.persistence.game.enabled (not .Values.persistence.game.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "k8-drache.gameClaimName" . }}
+  labels:
+    {{- include "k8-drache.labels" . | nindent 4 }}
+  {{- with .Values.persistence.game.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.game.accessModes | nindent 4 }}
+  {{- if .Values.persistence.game.storageClass }}
+  storageClassName: {{ .Values.persistence.game.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.game.size | quote }}
+{{- end }}
+---
+{{- if and .Values.persistence.wineprefix.enabled (not .Values.persistence.wineprefix.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "k8-drache.wineprefixClaimName" . }}
+  labels:
+    {{- include "k8-drache.labels" . | nindent 4 }}
+  {{- with .Values.persistence.wineprefix.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.wineprefix.accessModes | nindent 4 }}
+  {{- if .Values.persistence.wineprefix.storageClass }}
+  storageClassName: {{ .Values.persistence.wineprefix.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.wineprefix.size | quote }}
+{{- end }}

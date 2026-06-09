@@ -1,0 +1,51 @@
+Drache Isolation Remastered is being deployed.
+
+1. Upload the game files into the game PVC before playing:
+
+   kubectl -n {{ .Release.Namespace }} run {{ include "k8-drache.fullname" . }}-upload --rm -it \
+     --image=alpine:3.20 --restart=Never \
+     --overrides='{
+       "spec": {
+         "containers": [{
+           "name": "upload",
+           "image": "alpine:3.20",
+           "command": ["sh"],
+           "stdin": true,
+           "tty": true,
+           "volumeMounts": [{
+             "name": "game",
+             "mountPath": "/game"
+           }]
+         }],
+         "volumes": [{
+           "name": "game",
+           "persistentVolumeClaim": {
+             "claimName": "{{ include "k8-drache.gameClaimName" . }}"
+           }
+         }]
+       }
+     }'
+
+   Then from your workstation:
+
+   kubectl -n {{ .Release.Namespace }} cp ./game/. {{ include "k8-drache.fullname" . }}-upload:/game/
+
+2. Open noVNC in your browser:
+
+{{- if .Values.ingress.enabled }}
+   http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}{{ .Values.ingress.path }}vnc.html
+{{- else if contains "NodePort" .Values.service.type }}
+   export NODE_PORT=$(kubectl -n {{ .Release.Namespace }} get svc {{ include "k8-drache.fullname" . }} -o jsonpath='{.spec.ports[?(@.name=="novnc")].nodePort}')
+   echo "http://<node-ip>:${NODE_PORT}/vnc.html"
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "k8-drache.fullname" . }} {{ .Values.service.novncPort }}:{{ .Values.service.novncPort }}
+   echo "http://127.0.0.1:{{ .Values.service.novncPort }}/vnc.html"
+{{- end }}
+
+3. Game executable expected at:
+
+   /game/{{ .Values.game.executable }}
+
+PVCs:
+  game:       {{ include "k8-drache.gameClaimName" . }}
+  wineprefix: {{ include "k8-drache.wineprefixClaimName" . }}

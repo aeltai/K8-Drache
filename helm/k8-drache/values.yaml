@@ -1,0 +1,100 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/aeltai/k8-drache
+  tag: latest
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  fsGroup: 1000
+  runAsUser: 1000
+  runAsGroup: 1000
+  runAsNonRoot: true
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+
+game:
+  executable: DracheIsolationRemastered.exe
+
+command:
+  # Use k8s-play for browser access via noVNC. Use play only with a local display setup.
+  args:
+    - k8s-play
+
+persistence:
+  game:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+    existingClaim: ""
+    annotations: {}
+  wineprefix:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    existingClaim: ""
+    annotations: {}
+
+setupJob:
+  enabled: true
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 300
+  resources: {}
+
+service:
+  type: ClusterIP
+  annotations: {}
+  novncPort: 6080
+  vncPort: 5900
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: drache.local
+  path: /
+  pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: 2
+    memory: 4Gi
+
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 120
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 12
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

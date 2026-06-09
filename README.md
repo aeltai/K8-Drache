@@ -1,140 +1,124 @@
-# Drache Isolation Remastered — Linux Container
+# K8-Drache — Drache Isolation Remastered on Kubernetes
 
-Run [Drache Isolation Remastered](https://zyrox1510.itch.io/drache-isolation-remastered) on Linux using Docker/Podman + Wine.
+Run [Drache Isolation Remastered](https://zyrox1510.itch.io/drache-isolation-remastered) on **Kubernetes** with Wine, persistent volumes, and browser-based play via noVNC.
 
-The game is Windows-only. This project wraps it in a container with Wine, DXVK, and common Visual C++ / .NET runtimes.
+The game is Windows-only (Unreal Engine). This project packages it for cluster deployment with a Helm chart. **Docker Compose** is also supported for local testing.
+
+## Architecture
+
+```text
+┌─────────────────────────────────────────────────────────┐
+│  Kubernetes                                             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ PVC: game    │  │ PVC: wine    │  │ Deployment   │  │
+│  │ (game files) │  │ (prefix)     │  │ Wine + noVNC │  │
+│  └──────────────┘  └──────────────┘  └──────┬───────┘  │
+│                                              │          │
+│                                    Service :6080        │
+│                                    Ingress (optional)   │
+└─────────────────────────────────────────────────────────┘
+                              │
+                    Browser → /vnc.html
+```
+
+The container launches `DracheIsolationRemastered-Win64-Shipping.exe` directly (not the itch.io launcher, which runs a broken UE prerequisite installer under Wine).
 
 ## Requirements
 
-- Linux with a graphical desktop (X11 or XWayland)
-- PulseAudio or PipeWire (for sound)
-- Docker or Podman with Compose
-- GPU access via `/dev/dri` (recommended)
+- Kubernetes cluster (1.24+)
+- Helm 3
+- `kubectl` configured
+- Storage class for PVCs
+- Container image built and pushed to a registry
 
-On Debian/Ubuntu hosts you may also need:
+For local image build:
 
 ```bash
-sudo apt install docker.io docker-compose-plugin p7zip-full
-# or
-sudo apt install podman podman-compose p7zip-full
+docker build --platform linux/amd64 -t ghcr.io/aeltai/k8-drache:latest .
+docker push ghcr.io/aeltai/k8-drache:latest
 ```
 
-## Quick start
+## 1. Download the game
 
-### 1. Download the game
-
-Get `DracheIsolationRemastered.rar` from itch.io:
+Get `DracheIsolationRemastered.rar` from itch.io (878 MB):
 
 https://zyrox1510.itch.io/drache-isolation-remastered
 
-### 2. Extract into `./game`
+Extract locally before uploading to the cluster:
 
 ```bash
 mkdir -p game
-7z x DracheIsolationRemastered.rar -ogame
+unar -o game ~/Downloads/DracheIsolationRemastered.rar
+# or: 7z x DracheIsolationRemastered.rar -ogame   (may fail on RAR5)
 ```
 
-You should end up with:
+You should have:
 
 ```text
-game/DracheIsolationRemastered.exe
+game/DracheIsolationRemastered/DracheIsolationRemastered/Binaries/Win64/DracheIsolationRemastered-Win64-Shipping.exe
 ```
 
-### 3. Build and run
+## 2. Install with Helm
 
 ```bash
-chmod +x run.sh
-./run.sh build
-./run.sh setup   # first run only; installs Wine deps into a persistent volume
-./run.sh play
-```
-
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `./run.sh build` | Build the container image |
-| `./run.sh setup` | Initialize Wine prefix and install DXVK/VC++/.NET |
-| `./run.sh play` | Launch the game |
-| `./run.sh shell` | Open a shell in the container for debugging |
-
-Custom game path:
-
-```bash
-GAME_DIR=/path/to/extracted/game ./run.sh play
-```
-
-## Troubleshooting
-
-### Black screen or no window
-
-- Confirm X11 access: `echo $DISPLAY` should not be empty.
-- Allow local X connections: `xhost +local:`
-- On Wayland, ensure XWayland is running.
-
-### No audio
-
-- Check PipeWire/Pulse is running: `pactl info`
-- Your user ID must match the mounted pulse socket (`UID` is passed automatically by `run.sh`).
-
-### Poor performance
-
-- Verify `/dev/dri` is available on the host.
-- DXVK is installed during `./run.sh setup`.
-
-### Game crashes on startup
-
-Open a debug shell:
-
-```bash
-./run.sh shell
-WINEDEBUG=+err wine DracheIsolationRemastered.exe
-```
-
-Re-run setup if needed:
-
-```bash
-./run.sh setup
-```
-
-## Kubernetes / Helm
-
-The chart deploys the game with:
-
-- PVC for extracted game files (`/game`)
-- PVC for the Wine prefix (`/wineprefix`)
-- noVNC in the browser (port 6080)
-- post-install setup Job for Wine dependencies
-
-### Install
-
-```bash
-# Build and publish the image first
-docker build --platform linux/amd64 -t ghcr.io/aeltai/k8-drache:latest .
-docker push ghcr.io/aeltai/k8-drache:latest
-
 helm upgrade --install drache ./helm/k8-drache \
-  --namespace drache --create-namespace
+  --namespace drache \
+  --create-namespace \
+  --set image.repository=ghcr.io/aeltai/k8-drache \
+  --set image.tag=latest
 ```
 
-### Upload game files to the PVC
+This creates:
+
+| Resource | Purpose |
+|----------|---------|
+| PVC `*-game` | Game files (`/game`) |
+| PVC `*-wineprefix` | Wine prefix + dependencies (`/wineprefix`) |
+| Deployment | Runs the game with `k8s-play` (Xvfb + VNC + noVNC) |
+| Service | Exposes noVNC on port 6080 |
+| Setup Job | Post-install hook: initializes Wine dependencies |
+
+## 3. Upload game files to the PVC
 
 ```bash
 chmod +x scripts/upload-game-k8s.sh
 ./scripts/upload-game-k8s.sh
 ```
 
-### Play in the browser
+Defaults: namespace `default`, release `drache`. Override if needed:
+
+```bash
+NAMESPACE=drache RELEASE=drache GAME_DIR=./game ./scripts/upload-game-k8s.sh
+```
+
+## 4. Play in the browser
 
 ```bash
 kubectl -n drache port-forward svc/drache-k8-drache 6080:6080
 ```
 
-Open: http://127.0.0.1:6080/vnc.html
+Open: **http://127.0.0.1:6080/vnc.html**
 
-### Useful values
+Or enable Ingress in `values.yaml`:
 
 ```yaml
+ingress:
+  enabled: true
+  host: drache.example.com
+```
+
+## Helm configuration
+
+```yaml
+# helm/k8-drache/values.yaml (highlights)
+
+image:
+  repository: ghcr.io/aeltai/k8-drache
+  tag: latest
+
+game:
+  executable: DracheIsolationRemastered-Win64-Shipping.exe
+
 persistence:
   game:
     size: 2Gi
@@ -142,13 +126,99 @@ persistence:
   wineprefix:
     size: 5Gi
 
-ingress:
-  enabled: true
-  host: drache.example.com
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: 2
+    memory: 4Gi
 ```
+
+## Troubleshooting (Kubernetes)
+
+### Setup Job failed
+
+```bash
+kubectl -n drache logs job/drache-k8-drache-setup
+kubectl -n drache delete job drache-k8-dache-setup
+helm upgrade drache ./helm/k8-drache -n drache
+```
+
+### Game not found
+
+Ensure the Shipping exe is on the game PVC:
+
+```bash
+kubectl -n drache exec deploy/drache-k8-drache -- \
+  find /game -name 'DracheIsolationRemastered-Win64-Shipping.exe'
+```
+
+### Black screen in noVNC
+
+- Wait 1–2 minutes (Unreal + Wine startup is slow)
+- Check logs: `kubectl -n drache logs -f deploy/drache-k8-drache`
+- Unreal Engine under Wine uses software rendering (`wined3d`); a GPU node helps but is not required
+
+### Prerequisite installer crash
+
+Do **not** use `DracheIsolationRemastered.exe` (the launcher). It runs `UEPrereqSetup_x64.exe`, which crashes under Wine. The chart defaults to the Shipping binary.
+
+---
+
+## Docker Compose (local / second option)
+
+Use Docker Compose for quick local testing without a cluster. Play happens in the browser via noVNC (works on macOS via Docker Desktop, though performance is limited).
+
+### Requirements
+
+- Docker with Compose
+- `unar` or `7z` to extract the `.rar`
+
+### Quick start
+
+```bash
+# 1. Extract game into ./game (see above)
+
+# 2. Build and run
+chmod +x run.sh
+./run.sh build
+./run.sh setup    # first run only
+./run.sh up       # starts in background
+```
+
+Open: **http://127.0.0.1:6080/vnc.html**
+
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `./run.sh build` | Build the container image |
+| `./run.sh setup` | Initialize Wine prefix and install dependencies |
+| `./run.sh up` | Start via Docker Compose (detached) |
+| `./run.sh play` | Start in foreground |
+| `./run.sh shell` | Open a shell in the container |
+
+Custom game path:
+
+```bash
+GAME_DIR=/path/to/extracted/game ./run.sh up
+```
+
+### Troubleshooting (Docker Compose)
+
+```bash
+docker logs -f drache-isolation
+docker compose down
+./run.sh up
+```
+
+On Apple Silicon Macs, the image runs as emulated `linux/amd64` — expect slow performance and possible rendering issues.
+
+---
 
 ## Notes
 
-- Game files are **not** included. You must download them yourself from itch.io.
-- The Wine prefix is stored in a Docker volume (`drache-wineprefix`) so dependencies persist across runs.
-- This is an unofficial community setup, not affiliated with Zyrox1510 or the original authors.
+- Game files are **not** included. Download them yourself from [itch.io](https://zyrox1510.itch.io/drache-isolation-remastered).
+- itch.io downloads require a browser; direct `curl` URLs return 404.
+- This is an unofficial community project, not affiliated with Zyrox1510 or the original authors.
